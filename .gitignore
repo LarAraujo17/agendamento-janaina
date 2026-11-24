@@ -1,0 +1,15 @@
+# Dependências
+node_modules/
+
+# Segredos: NUNCA versionar (só o .env.example vai para o Git)
+.env
+.env.*
+!.env.example
+
+# Expo / build
+.expo/
+dist/
+
+# Logs e sistema
+*.log
+.DS_Store

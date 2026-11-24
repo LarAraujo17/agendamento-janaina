@@ -1,0 +1,2219 @@
+{
+  "info": {
+    "name": "Janaína API",
+    "description": "Testa TODAS as rotas do back-end do Janaína (agendamento bancário presencial com IA). Rode a coleção inteira, NA ORDEM (botão Run): ela cria um cliente novo, usa o admin do seed e guarda ids e tokens nas variáveis da coleção.\n\nAntes: API rodando (`npm run dev`), banco com schema.sql, seed.sql e seed_respostas.sql, e IA_MODO=mock no .env.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3333",
+      "description": "Endereço da API"
+    },
+    {
+      "key": "senhaCliente",
+      "value": "Senha1234",
+      "description": "Senha do cliente de teste (mín. 8, letra e número)"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@janaina.local",
+      "description": "Admin criado pelo seed.sql"
+    },
+    {
+      "key": "adminSenha",
+      "value": "Janaina@Temp2026",
+      "description": "Senha TEMPORÁRIA do seed. Troque antes de usar fora do seu computador."
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "emailCliente",
+      "value": ""
+    },
+    {
+      "key": "servicoId",
+      "value": ""
+    },
+    {
+      "key": "agenciaId",
+      "value": ""
+    },
+    {
+      "key": "horarioId",
+      "value": ""
+    },
+    {
+      "key": "horarioId2",
+      "value": ""
+    },
+    {
+      "key": "horarioId3",
+      "value": ""
+    },
+    {
+      "key": "data",
+      "value": ""
+    },
+    {
+      "key": "agendamentoId",
+      "value": ""
+    },
+    {
+      "key": "agendamentoId2",
+      "value": ""
+    },
+    {
+      "key": "adminAgenciaId",
+      "value": ""
+    },
+    {
+      "key": "adminHorarioId",
+      "value": ""
+    },
+    {
+      "key": "adminServicoId",
+      "value": ""
+    },
+    {
+      "key": "adminCodigoServico",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Saúde",
+      "item": [
+        {
+          "name": "GET /saude",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/saude",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "saude"
+              ]
+            },
+            "description": "Rota pública, sem token e fora do rate limit. Se esta falhar, a API não está rodando (veja o README).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('serviço no ar', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "noauth"
+      }
+    },
+    {
+      "name": "1. Autenticação",
+      "item": [
+        {
+          "name": "POST /auth/cadastro (cliente novo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/cadastro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "cadastro"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Cliente Postman\",\n  \"email\": \"{{emailCliente}}\",\n  \"senha\": \"{{senhaCliente}}\",\n  \"perfil\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O corpo traz \"perfil\": \"admin\" DE PROPÓSITO: o zod descarta campos fora do schema (mass assignment), então quem se cadastra é sempre \"cliente\". Limite: 5 cadastros por hora por IP (429 depois disso; reiniciar a API zera o contador, que fica na memória).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Um e-mail novo a cada execução (o e-mail é único no banco).",
+                  "pm.collectionVariables.set('emailCliente', `cliente.${Date.now()}@exemplo.com`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('o campo \"perfil\" do corpo é ignorado: sai cliente', () => {",
+                  "  pm.expect(r.usuario.perfil).to.eql('cliente');",
+                  "  pm.expect(r.token).to.be.a('string');",
+                  "  pm.expect(r.usuario).to.not.have.property('senha_hash');",
+                  "});",
+                  "pm.collectionVariables.set('token', r.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login (cliente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailCliente}}\",\n  \"senha\": \"{{senhaCliente}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Só os logins que FALHAM contam no limite (10 a cada 15 minutos).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('token JWT', () => pm.expect(r.token.split('.')).to.have.length(3));",
+                  "pm.collectionVariables.set('token', r.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Usa o admin criado pelo seed.sql. A senha temporária está nas variáveis da coleção: TROQUE antes de qualquer uso fora do seu computador.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('perfil admin', () => pm.expect(r.usuario.perfil).to.eql('admin'));",
+                  "pm.collectionVariables.set('adminToken', r.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login (senha errada) → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailCliente}}\",\n  \"senha\": \"senha-errada-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A mesma mensagem vale para e-mail inexistente, senha errada e conta inativa.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('mensagem única, sem dizer o que errou', () => pm.expect(pm.response.json().erro).to.eql('E-mail ou senha inválidos.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "noauth"
+      }
+    },
+    {
+      "name": "2. Catálogo (cliente)",
+      "item": [
+        {
+          "name": "GET /servicos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/servicos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos"
+              ]
+            },
+            "description": "Guarda o id do primeiro serviço em {{servicoId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().servicos;",
+                  "pm.test('tem serviços do seed', () => pm.expect(l.length).to.be.above(0));",
+                  "pm.collectionVariables.set('servicoId', l[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /servicos/:id/documentos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/servicos/{{servicoId}}/documentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos",
+                "{{servicoId}}",
+                "documentos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('documentos com obrigatorio booleano', () => {",
+                  "  pm.expect(r.documentos.length).to.be.above(0);",
+                  "  pm.expect(r.documentos[0].obrigatorio).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /agencias",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agencias",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agencias"
+              ]
+            },
+            "description": "Guarda o id da primeira agência em {{agenciaId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().agencias;",
+                  "pm.test('tem agências do seed', () => pm.expect(l.length).to.be.above(0));",
+                  "pm.collectionVariables.set('agenciaId', l[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /agencias?lat=&lng= (por distância)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agencias?lat=-15.7939&lng=-47.8828",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agencias"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "-15.7939"
+                },
+                {
+                  "key": "lng",
+                  "value": "-47.8828"
+                }
+              ]
+            },
+            "description": "Coordenadas de exemplo (Brasília). lat e lng precisam vir juntos."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().agencias;",
+                  "pm.test('ordenadas por distância (campo distancia_km)', () => {",
+                  "  pm.expect(l[0]).to.have.property('distancia_km');",
+                  "  for (let i = 1; i < l.length; i++) pm.expect(l[i].distancia_km).to.be.at.least(l[i - 1].distancia_km);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /horarios?agenciaId=&data=",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/horarios?agenciaId={{agenciaId}}&data={{data}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios"
+              ],
+              "query": [
+                {
+                  "key": "agenciaId",
+                  "value": "{{agenciaId}}"
+                },
+                {
+                  "key": "data",
+                  "value": "{{data}}"
+                }
+              ]
+            },
+            "description": "O pre-request escolhe o próximo dia útil. Guarda 3 horários seguidos: {{horarioId}}, {{horarioId2}} e {{horarioId3}}."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Escolhe a data do próximo dia útil (seg a sex), a partir de amanhã. O seed cria horários nesses dias.",
+                  "const d = new Date();",
+                  "d.setDate(d.getDate() + 1);",
+                  "while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);",
+                  "const p = (n) => String(n).padStart(2, '0');",
+                  "pm.collectionVariables.set('data', `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().horarios;",
+                  "pm.test('há horários com vaga (rode o seed.sql se estiver vazio)', () => pm.expect(l.length).to.be.at.least(3));",
+                  "pm.test('só horários com vaga', () => l.forEach(h => pm.expect(h.vagas).to.be.above(0)));",
+                  "pm.collectionVariables.set('horarioId', l[0].id);",
+                  "pm.collectionVariables.set('horarioId2', l[1].id);",
+                  "pm.collectionVariables.set('horarioId3', l[2].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "3. IA (cliente)",
+      "item": [
+        {
+          "name": "POST /servicos/interpretar (pedido claro)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/servicos/interpretar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos",
+                "interpretar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"Quero atualizar meu endereço e telefone na conta.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A IA só SUGERE o serviço. Nada aqui cria agendamento. O tempo estimado vem do banco, não da IA. Em IA_MODO=real o serviço sugerido pode variar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('IA sugeriu um serviço do catálogo (modo mock: atualizacao_cadastral)', () => {",
+                  "  pm.expect(r.status).to.eql('ok');",
+                  "  pm.expect(r.servico).to.have.all.keys('id', 'codigo', 'nome', 'tempo_estimado');",
+                  "  pm.expect(r.confianca).to.be.within(0.6, 1);",
+                  "});",
+                  "pm.collectionVariables.set('servicoId', r.servico.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /servicos/interpretar (não entendeu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/servicos/interpretar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos",
+                "interpretar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"blablabla xyzzy qwerty\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('nao_entendeu com mensagem', () => {",
+                  "  pm.expect(r.status).to.eql('nao_entendeu');",
+                  "  pm.expect(r.mensagem).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /servicos/interpretar (dado sensível) → bloqueado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/servicos/interpretar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos",
+                "interpretar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"meu cpf é 529.982.247-25\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "CPF de exemplo válido, usado só para testar o bloqueio."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('bloqueado: não vai à IA nem é guardado', () => {",
+                  "  pm.expect(r.status).to.eql('bloqueado');",
+                  "  pm.expect(r.aviso).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /servicos/interpretar (texto longo) → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/servicos/interpretar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos",
+                "interpretar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"{{textoLongo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('textoLongo', 'a '.repeat(250));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('limite de 400 caracteres', () => pm.expect(pm.response.json().erro).to.eql('Dados inválidos.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /chat (pergunta coberta)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mensagem\": \"Preciso desmarcar meu atendimento\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O texto da resposta vem SEMPRE da tabela respostas_oficiais; a IA só escolhe qual serve."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('resposta oficial (precisa do seed_respostas.sql)', () => {",
+                  "  pm.expect(r.status).to.eql('ok');",
+                  "  pm.expect(r.oferecer_atendente).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /chat (fora da base) → sem_resposta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mensagem\": \"Qual a previsão do tempo para amanhã?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('oferece atendente humano', () => {",
+                  "  pm.expect(r.status).to.eql('sem_resposta');",
+                  "  pm.expect(r.oferecer_atendente).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /chat (senha na mensagem) → bloqueado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mensagem\": \"minha senha é abc12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('bloqueado', () => pm.expect(pm.response.json().status).to.eql('bloqueado'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Limite por usuário: 20 chamadas a cada 10 minutos (429 depois disso).",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "4. Agendamentos (cliente)",
+      "item": [
+        {
+          "name": "POST /agendamentos (criar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"servicoId\": {{servicoId}},\n  \"horarioId\": {{horarioId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O corpo só tem servicoId e horarioId. Usuário e agência vêm do token e do horário."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const a = pm.response.json().agendamento;",
+                  "pm.test('protocolo JAN-AAAAMMDD-XXXXXX e status agendado', () => {",
+                  "  pm.expect(a.protocolo).to.match(/^JAN-\\d{8}-[A-Z2-9]{6}$/);",
+                  "  pm.expect(a.status).to.eql('agendado');",
+                  "});",
+                  "pm.test('agência vem do horário', () => pm.expect(a.agencia.id).to.eql(Number(pm.collectionVariables.get('agenciaId'))));",
+                  "pm.collectionVariables.set('agendamentoId', a.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /agendamentos (mesmo horário de novo) → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"servicoId\": {{servicoId}},\n  \"horarioId\": {{horarioId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('conflito de dia e horário', () => pm.expect(pm.response.json().erro).to.include('mesmo dia e horário'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /agendamentos (só os meus)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().agendamentos;",
+                  "pm.test('lista contém o agendamento criado', () => pm.expect(l.map(a => a.id)).to.include(Number(pm.collectionVariables.get('agendamentoId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /agendamentos/:id (reagendar)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos/{{agendamentoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos",
+                "{{agendamentoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"horarioId\": {{horarioId2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O protocolo continua o mesmo. Só vale para status \"agendado\" e atendimento no futuro."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().agendamento;",
+                  "pm.test('mesmo protocolo, novo horário', () => pm.expect(a.status).to.eql('agendado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /agendamentos/:id/checkin",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos/{{agendamentoId}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos",
+                "{{agendamentoId}}",
+                "checkin"
+              ]
+            },
+            "description": "O check-in só abre no DIA do atendimento, a partir de 1 hora antes. Como o teste agenda para outro dia, o esperado é 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (dentro da janela) ou 409 (fora dela)', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 409) pm.test('explica o motivo', () => pm.expect(pm.response.json().erro).to.include('check-in'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /agendamentos (segundo, para cancelar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"servicoId\": {{servicoId}},\n  \"horarioId\": {{horarioId3}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('agendamentoId2', pm.response.json().agendamento.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /agendamentos/:id (cancelar)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos/{{agendamentoId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos",
+                "{{agendamentoId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('cancelado (o registro fica, a vaga volta)', () => pm.expect(pm.response.json().agendamento.status).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /agendamentos/:id (de novo) → 409",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos/{{agendamentoId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos",
+                "{{agendamentoId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('só cancela status agendado', () => pm.expect(pm.response.json().erro).to.include('agendado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /agendamentos/999999999 → 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos",
+                "999999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "5. Admin",
+      "item": [
+        {
+          "name": "GET /admin/agencias",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agencias",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agencias"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('lista', () => pm.expect(pm.response.json().agencias).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /admin/agencias",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agencias",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agencias"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Agência Teste Postman\",\n  \"endereco\": \"Rua Teste, 1 - Centro\",\n  \"cidade\": \"Brasília\",\n  \"uf\": \"df\",\n  \"latitude\": -15.79,\n  \"longitude\": -47.88\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const a = pm.response.json().agencia;",
+                  "pm.test('UF normalizada em maiúsculas', () => pm.expect(a.uf).to.eql('DF'));",
+                  "pm.collectionVariables.set('adminAgenciaId', a.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/agencias/:id",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agencias/{{adminAgenciaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agencias",
+                "{{adminAgenciaId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Agência Teste Postman (editada)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nome alterado', () => pm.expect(pm.response.json().agencia.nome).to.include('editada'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /admin/horarios (em lote)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/horarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "horarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agenciaId\": {{adminAgenciaId}},\n  \"data\": \"{{data}}\",\n  \"horas\": [\"09:00\", \"10:00\"],\n  \"capacidade\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Horários já existentes são ignorados (campo \"ignorados\"). A data não pode estar no passado."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Escolhe a data do próximo dia útil (seg a sex), a partir de amanhã. O seed cria horários nesses dias.",
+                  "const d = new Date();",
+                  "d.setDate(d.getDate() + 1);",
+                  "while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);",
+                  "const p = (n) => String(n).padStart(2, '0');",
+                  "pm.collectionVariables.set('data', `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('criou 2 horários', () => pm.expect(r.criados).to.have.length(2));",
+                  "pm.collectionVariables.set('adminHorarioId', r.criados[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /admin/horarios?agenciaId=&data=",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/horarios?agenciaId={{adminAgenciaId}}&data={{data}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "horarios"
+              ],
+              "query": [
+                {
+                  "key": "agenciaId",
+                  "value": "{{adminAgenciaId}}"
+                },
+                {
+                  "key": "data",
+                  "value": "{{data}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('lista', () => pm.expect(pm.response.json().horarios).to.have.length(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/horarios/:id",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/horarios/{{adminHorarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "horarios",
+                "{{adminHorarioId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"capacidade\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /admin/horarios/:id (desativar)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/horarios/{{adminHorarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "horarios",
+                "{{adminHorarioId}}"
+              ]
+            },
+            "description": "Desativa (não apaga). Não funciona se houver agendamento ativo nele (409)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /admin/servicos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/servicos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "servicos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /admin/servicos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/servicos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "servicos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{adminCodigoServico}}\",\n  \"nome\": \"Serviço de teste Postman\",\n  \"descricao\": \"Criado pela coleção de testes.\",\n  \"tempoEstimado\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('adminCodigoServico', `teste_${Date.now()}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('adminServicoId', pm.response.json().servico.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/servicos/:id",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/servicos/{{adminServicoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "servicos",
+                "{{adminServicoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tempoEstimado\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O código do serviço NÃO pode ser alterado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /admin/servicos/:id (desativar)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/servicos/{{adminServicoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "servicos",
+                "{{adminServicoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /admin/agencias/:id (desativar)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agencias/{{adminAgenciaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agencias",
+                "{{adminAgenciaId}}"
+              ]
+            },
+            "description": "Recusa (409) se a agência tiver atendimentos futuros ativos."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /admin/agendamentos?status=agendado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agendamentos?status=agendado&limite=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agendamentos"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "agendado"
+                },
+                {
+                  "key": "limite",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "O admin enxerga os agendamentos de TODOS os usuários. Filtros: status, data, agenciaId, pagina, limite (máx. 100)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('lista com paginação', () => {",
+                  "  pm.expect(r.agendamentos).to.be.an('array');",
+                  "  pm.expect(r.paginacao).to.have.all.keys('pagina', 'limite', 'total');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/agendamentos/:id (concluir)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agendamentos/{{agendamentoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agendamentos",
+                "{{agendamentoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"concluido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Transições: agendado → checkin/concluido/cancelado; checkin → concluido/cancelado. \"cancelado\" e \"concluido\" são finais."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('concluído', () => pm.expect(pm.response.json().agendamento.status).to.eql('concluido'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/agendamentos/:id (de concluído para agendado) → 400",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agendamentos/{{agendamentoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agendamentos",
+                "{{agendamentoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"agendado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('status inválido para mudança', () => pm.expect(pm.response.json().erro).to.eql('Dados inválidos.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /admin/agendamentos/:id (concluído → cancelado) → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agendamentos/{{agendamentoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agendamentos",
+                "{{agendamentoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Todas as rotas exigem token de admin. Antes de rodar, faça \"POST /auth/login (admin)\".",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "6. Segurança e erros",
+      "item": [
+        {
+          "name": "GET /servicos sem token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/servicos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('pede autenticação', () => pm.expect(pm.response.json().erro).to.eql('Autenticação necessária.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /servicos com token inválido → 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer token.invalido.aqui"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/servicos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('sessão inválida', () => pm.expect(pm.response.json().erro).to.include('Sessão'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /admin/agencias com token de CLIENTE → 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/agencias",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "agencias"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('acesso negado', () => pm.expect(pm.response.json().erro).to.eql('Acesso negado.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login com e-mail inválido → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nao-e-email\",\n  \"senha\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const r = pm.response.json();",
+                  "pm.test('diz o campo e a mensagem, sem devolver o valor digitado', () => {",
+                  "  pm.expect(r.detalhes[0].campo).to.eql('email');",
+                  "  pm.expect(JSON.stringify(r)).to.not.include('nao-e-email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login com JSON quebrado → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('JSON inválido', () => pm.expect(pm.response.json().erro).to.eql('JSON inválido.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /horarios sem parâmetros → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/horarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('detalhes por campo', () => pm.expect(pm.response.json().detalhes.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /agendamentos com id em texto → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agendamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agendamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"servicoId\": \"abc\",\n  \"horarioId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /rota-que-nao-existe → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rota-que-nao-existe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rota-que-nao-existe"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('mensagem padrão', () => pm.expect(pm.response.json().erro).to.eql('Rota não encontrada.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Cada requisição aqui TEM que ser recusada. Se alguma passar, é falha de segurança.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

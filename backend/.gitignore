@@ -1,0 +1,12 @@
+# Dependências
+node_modules/
+
+# Segredos: NUNCA versionar
+.env
+.env.*
+!.env.example
+
+# Logs e sistema
+*.log
+npm-debug.log*
+.DS_Store
