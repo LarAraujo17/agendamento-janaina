@@ -6,6 +6,9 @@
 //   mock = respostas fixas, sem chamar provedor nenhum (grátis, para desenvolver e testar);
 //   real = chama o provedor definido em IA_PROVEDOR com o modelo IA_MODELO.
 //
+// Chave da API (só no servidor): IA_API_KEY; se estiver vazia, usa ANTHROPIC_API_KEY (provedor
+// anthropic) ou OPENAI_API_KEY (provedor openai). Assim o .env aceita os nomes oficiais dos provedores.
+//
 // Este serviço devolve o TEXTO BRUTO da IA. Quem valida é src/validators/ia.validator.js.
 // A IA SÓ SUGERE: nada aqui cria, altera ou cancela agendamento.
 
@@ -22,6 +25,25 @@ const modoAtual = () => (process.env.IA_MODO || 'mock').trim().toLowerCase();
 const provedorAtual = () => (process.env.IA_PROVEDOR || '').trim().toLowerCase();
 const timeoutMs = () => Number(process.env.IA_TIMEOUT_MS) || TIMEOUT_PADRAO_MS;
 
+// Chave do provedor: IA_API_KEY tem prioridade; senão, a variável oficial do provedor escolhido.
+function chaveApi() {
+  const geral = (process.env.IA_API_KEY || '').trim();
+  if (geral) return geral;
+  const doProvedor = provedorAtual() === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
+  return (doProvedor || '').trim();
+}
+
+// Modelos de raciocínio da OpenAI (o1, o3, gpt-5...) recusam "temperature"; mandar o campo daria erro 400.
+const aceitaTemperatura = (modelo) => !/^(o\d|gpt-5)/i.test(String(modelo || ''));
+
+// Registra só os NÚMEROS de uso (tokens). Nunca o texto do cliente nem a resposta do provedor.
+// Serve para calcular o custo real (veja docs/custo-ia.md).
+function registrarUso(provedor, entrada, saida) {
+  if (Number.isFinite(entrada) && Number.isFinite(saida)) {
+    console.log(`[ia] uso: provedor=${provedor} modelo=${process.env.IA_MODELO} tokens_entrada=${entrada} tokens_saida=${saida}`);
+  }
+}
+
 // Confere o .env de IA ao ligar o servidor. Devolve a lista de problemas (vazia = tudo certo).
 function validarConfiguracaoIA() {
   const problemas = [];
@@ -32,7 +54,7 @@ function validarConfiguracaoIA() {
   if (modo === 'real') {
     if (!['anthropic', 'openai'].includes(provedorAtual())) problemas.push('IA_PROVEDOR deve ser "anthropic" ou "openai".');
     if (!process.env.IA_MODELO) problemas.push('IA_MODELO é obrigatório no modo real.');
-    if (!process.env.IA_API_KEY) problemas.push('IA_API_KEY é obrigatório no modo real.');
+    if (!chaveApi()) problemas.push('Chave da IA ausente: preencha IA_API_KEY (ou ANTHROPIC_API_KEY / OPENAI_API_KEY) no modo real.');
   }
 
   const t = process.env.IA_TIMEOUT_MS;
@@ -90,7 +112,7 @@ async function chamarAnthropic({ system, usuario }) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': process.env.IA_API_KEY,
+      'x-api-key': chaveApi(),
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -105,6 +127,7 @@ async function chamarAnthropic({ system, usuario }) {
   });
   if (!resposta.ok) throw new ErroIA(`http_${resposta.status}`);
   const dados = await resposta.json();
+  if (dados.usage) registrarUso('anthropic', dados.usage.input_tokens, dados.usage.output_tokens);
   const bloco = Array.isArray(dados.content) ? dados.content.find((b) => b.type === 'text') : null;
   return bloco ? bloco.text : '';
 }
@@ -114,12 +137,12 @@ async function chamarOpenAI({ system, usuario }) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${process.env.IA_API_KEY}`,
+      authorization: `Bearer ${chaveApi()}`,
     },
     body: JSON.stringify({
       model: process.env.IA_MODELO,
       max_completion_tokens: MAX_TOKENS,
-      temperature: TEMPERATURA,
+      ...(aceitaTemperatura(process.env.IA_MODELO) ? { temperature: TEMPERATURA } : {}),
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: system },
@@ -131,6 +154,7 @@ async function chamarOpenAI({ system, usuario }) {
   });
   if (!resposta.ok) throw new ErroIA(`http_${resposta.status}`);
   const dados = await resposta.json();
+  if (dados.usage) registrarUso('openai', dados.usage.prompt_tokens, dados.usage.completion_tokens);
   return dados.choices && dados.choices[0] && dados.choices[0].message ? dados.choices[0].message.content : '';
 }
 
@@ -160,4 +184,4 @@ async function escolherRespostaChat({ mensagem, respostas }) {
   return chamarProvedor(montarPromptChat(respostas, mensagem));
 }
 
-module.exports = { validarConfiguracaoIA, classificarPedido, escolherRespostaChat };
+module.exports = { validarConfiguracaoIA, classificarPedido, escolherRespostaChat, modo: modoAtual };

@@ -53,7 +53,7 @@ Todas as variáveis:
 | `JWT_EXPIRES_IN` | `2h` | validade do token |
 | `CORS_ORIGINS` | `http://localhost:8081,...` | origens liberadas (vale para web/Expo Web; o app no celular não envia `Origin`) |
 | `IA_MODO` | `mock` | `mock` ou `real` |
-| `IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY` | — | só no modo `real` (a chave fica **só** no servidor) |
+| `IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY` | — | só no modo `real` (a chave fica **só** no servidor). Em vez de `IA_API_KEY` dá para usar `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`, conforme o provedor |
 | `IA_TIMEOUT_MS` | `8000` | espera máxima pelo provedor (1000 a 30000) |
 
 ### 4. Criar o banco
@@ -165,10 +165,22 @@ Todo erro vem como `{ "erro": "mensagem" }`.
 
 ## IA: modo `mock` e modo `real`
 
-- **`mock`** (padrão): respostas fixas por palavra-chave. Não chama provedor nenhum. Use para desenvolver e para rodar a coleção do Postman.
-- **`real`**: chama o provedor definido em `IA_PROVEDOR` (`anthropic` ou `openai`) com o modelo de `IA_MODELO`. Exige `IA_MODELO` e `IA_API_KEY`. Confira o nome exato do modelo na documentação do provedor.
+- **`mock`** (padrão): respostas **simuladas** por palavra-chave. Não chama provedor nenhum. Use para desenvolver e para rodar a coleção do Postman.
+- **`real`**: chama o provedor definido em `IA_PROVEDOR` (`anthropic` ou `openai`) com o modelo de `IA_MODELO`. Exige `IA_MODELO` e a chave (`IA_API_KEY`, ou `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`). Confira o nome exato do modelo na documentação do provedor (ex.: `claude-haiku-5-5`).
 
 Em qualquer modo, falha, timeout, JSON inválido ou confiança baixa viram `nao_entendeu`, e o app oferece a lista de serviços.
+
+**A resposta diz se foi simulada:** toda resposta de `POST /servicos/interpretar` e `POST /chat` traz `"ia_modo": "mock"` ou `"real"`. O app usa esse campo para avisar "Modo demonstração" quando a IA está simulada.
+
+**Conferir a IA real antes de apresentar:**
+```bash
+# com IA_MODO=real e a chave no .env
+npm run ia:teste
+npm run ia:teste -- "esqueci minha senha do app"
+```
+Mostra a resposta bruta do modelo, o resultado depois da validação em código e a linha `[ia] uso: ... tokens_entrada=... tokens_saida=...` (só números; serve para o cálculo de [`docs/custo-ia.md`](../docs/custo-ia.md)).
+
+**Prompts:** texto completo em [`../prompts/`](../prompts/) (`classificacao.md` e `chat.md`); código em `src/prompts/`.
 
 ---
 
@@ -178,7 +190,7 @@ Em qualquer modo, falha, timeout, JSON inválido ou confiança baixa viram `nao_
 ```bash
 npm test
 ```
-Cobrem a camada de IA (validação da resposta, bloqueio de dado sensível, fluxo de `interpretar` e `chat`) e a de admin (middleware `soAdmin`, montagem do UPDATE, transições de status e proteção de todas as rotas `/admin`). Usam banco falso: não precisam do MySQL.
+Cobrem a camada de IA (validação da resposta, bloqueio de dado sensível, fluxo de `interpretar` e `chat`, o caminho do modo `real` com um provedor falso e a igualdade entre `prompts/*.md` e o código) e a de admin (middleware `soAdmin`, montagem do UPDATE, transições de status e proteção de todas as rotas `/admin`). Usam banco falso: não precisam do MySQL.
 
 ### Coleção do Postman
 Arquivo: [`postman/janaina.postman_collection.json`](postman/janaina.postman_collection.json)

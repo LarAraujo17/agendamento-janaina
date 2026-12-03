@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useState } from 'react'
-import { ApiError, type Agencia, type Agendamento, type Horario, type Servico } from './services/api'
+import { ApiError, type Agencia, type Agendamento, type Horario, type IaModo, type Servico } from './services/api'
 import { useNav } from './navigation'
 import type { ScreenId } from './screens/names'
 
@@ -15,13 +15,14 @@ type Estado = {
   horario: Horario | null
   confirmado: Agendamento | null
   aviso: string | null          // mensagem da tela "IA não entendeu" (não entendeu ou dado sensível)
+  iaModo: IaModo | null         // "mock" = a sugestão da IA foi SIMULADA pelo servidor (a tela avisa a pessoa)
   retryTo: ScreenId | null      // para onde "Tentar novamente" volta depois de uma falha
   referencia: string | null     // código do erro 500, para informar ao suporte
 }
 
 const VAZIO: Estado = {
   texto: '', resumo: null, servico: null, agencia: null, data: null, horario: null,
-  confirmado: null, aviso: null, retryTo: null, referencia: null,
+  confirmado: null, aviso: null, iaModo: null, retryTo: null, referencia: null,
 }
 
 type Ctx = Estado & { set: (parcial: Partial<Estado>) => void; reset: () => void }

@@ -4,11 +4,14 @@
   "description": "Back-end do app Janaína (agendamento em agências do Banco do Brasil com apoio de IA) - protótipo acadêmico do Squad 32",
   "main": "server.js",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "ia:teste": "node scripts/testar-ia.js"
   },
   "license": "MIT",
   "dependencies": {

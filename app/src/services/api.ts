@@ -43,10 +43,19 @@ export type Usuario = {
   foto?: string | null    // data URI da foto de perfil (só vem em GET /perfil)
 }
 
+// "ia_modo" vem em TODA resposta de IA: "mock" = resposta SIMULADA pelo servidor (sem provedor de IA);
+// "real" = resposta de um modelo de IA de verdade. O app usa isso para nunca passar simulação por real.
+export type IaModo = 'mock' | 'real'
+
 export type RespostaInterpretar =
-  | { status: 'ok'; servico: Servico; confianca: number; resumo: string }
-  | { status: 'nao_entendeu'; mensagem: string }
-  | { status: 'bloqueado'; aviso: string }
+  | { status: 'ok'; servico: Servico; confianca: number; resumo: string; ia_modo?: IaModo }
+  | { status: 'nao_entendeu'; mensagem: string; ia_modo?: IaModo }
+  | { status: 'bloqueado'; aviso: string; ia_modo?: IaModo }
+
+export type RespostaChat =
+  | { status: 'ok'; resposta: string; oferecer_atendente: false; ia_modo?: IaModo }
+  | { status: 'sem_resposta'; resposta: string; oferecer_atendente: true; ia_modo?: IaModo }
+  | { status: 'bloqueado'; aviso: string; oferecer_atendente: false; ia_modo?: IaModo }
 
 // ---------- erro padronizado ----------
 
@@ -231,6 +240,11 @@ export const api = {
   /** POST /servicos/interpretar. A IA só SUGERE o serviço; quem decide é a pessoa. */
   interpretar(texto: string): Promise<RespostaInterpretar> {
     return chamar('POST', '/servicos/interpretar', { corpo: { texto } })
+  },
+
+  /** POST /chat. A IA só ESCOLHE uma resposta oficial; o texto vem sempre da base do servidor. */
+  chat(mensagem: string): Promise<RespostaChat> {
+    return chamar('POST', '/chat', { corpo: { mensagem } })
   },
 
   /** GET /servicos */

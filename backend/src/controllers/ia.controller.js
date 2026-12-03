@@ -4,7 +4,8 @@
 //  - dado sensível é barrado ANTES de chegar à IA;
 //  - a resposta da IA é validada em código; qualquer falha vira "nao_entendeu" (ou "sem_resposta" no chat);
 //  - o tempo estimado vem da tabela servicos, nunca da IA;
-//  - a IA SÓ SUGERE: nenhum código deste arquivo cria, altera ou cancela agendamento.
+//  - a IA SÓ SUGERE: nenhum código deste arquivo cria, altera ou cancela agendamento;
+//  - toda resposta traz "ia_modo" ("mock" ou "real"): o app usa isso para avisar quando a resposta é SIMULADA.
 
 const servicoModel = require('../models/servico.model');
 const iaModel = require('../models/ia.model');
@@ -22,6 +23,9 @@ const MENSAGEM_NAO_ENTENDEU =
 
 const MENSAGEM_SEM_RESPOSTA =
   'Não encontrei uma resposta oficial para isso. Posso encaminhar você a um atendente.';
+
+// Campo que acompanha toda resposta de IA. "mock" = resposta simulada (sem provedor); "real" = veio do modelo.
+const meta = () => ({ ia_modo: iaService.modo() });
 
 // O registro de uso nunca pode derrubar a resposta ao cliente: se falhar, só vai para o log do servidor.
 async function registrarSeguro(funcao, dados) {
@@ -47,7 +51,7 @@ async function interpretar(req, res, next) {
         usuarioId, texto: null, servicoSugerido: null, confianca: null, status: 'bloqueado',
       });
       await registrarSeguro(iaModel.registrarLog, { usuarioId, rota: 'interpretar', resultado: 'bloqueado' });
-      return res.json({ status: 'bloqueado', aviso: AVISO_SEGURANCA });
+      return res.json({ status: 'bloqueado', aviso: AVISO_SEGURANCA, ...meta() });
     }
 
     // 2) Pergunta à IA (ou ao modo mock) e valida a resposta.
@@ -78,7 +82,7 @@ async function interpretar(req, res, next) {
         status: 'nao_entendeu',
       });
       await registrarSeguro(iaModel.registrarLog, { usuarioId, rota: 'interpretar', resultado: 'nao_entendeu', falha });
-      return res.json({ status: 'nao_entendeu', mensagem: MENSAGEM_NAO_ENTENDEU });
+      return res.json({ status: 'nao_entendeu', mensagem: MENSAGEM_NAO_ENTENDEU, ...meta() });
     }
 
     // 4) Sugestão válida. O tempo estimado vem do banco (catálogo), não da IA.
@@ -92,6 +96,7 @@ async function interpretar(req, res, next) {
       servico: { id: servico.id, codigo: servico.codigo, nome: servico.nome, tempo_estimado: servico.tempo_estimado },
       confianca: classificacao.confianca,
       resumo: classificacao.resumo,
+      ...meta(),
     });
   } catch (erro) {
     return next(erro);
@@ -107,7 +112,7 @@ async function chat(req, res, next) {
 
     if (detectarDadoSensivel(mensagem)) {
       await registrarSeguro(iaModel.registrarLog, { usuarioId, rota: 'chat', resultado: 'bloqueado' });
-      return res.json({ status: 'bloqueado', aviso: AVISO_SEGURANCA, oferecer_atendente: false });
+      return res.json({ status: 'bloqueado', aviso: AVISO_SEGURANCA, oferecer_atendente: false, ...meta() });
     }
 
     const respostas = await iaModel.listarRespostasOficiais();
@@ -132,11 +137,11 @@ async function chat(req, res, next) {
     // Não soube responder: oferece o atendente humano.
     if (!oficial) {
       await registrarSeguro(iaModel.registrarLog, { usuarioId, rota: 'chat', resultado: 'sem_resposta', falha });
-      return res.json({ status: 'sem_resposta', resposta: MENSAGEM_SEM_RESPOSTA, oferecer_atendente: true });
+      return res.json({ status: 'sem_resposta', resposta: MENSAGEM_SEM_RESPOSTA, oferecer_atendente: true, ...meta() });
     }
 
     await registrarSeguro(iaModel.registrarLog, { usuarioId, rota: 'chat', resultado: 'ok' });
-    return res.json({ status: 'ok', resposta: oficial.resposta, oferecer_atendente: false });
+    return res.json({ status: 'ok', resposta: oficial.resposta, oferecer_atendente: false, ...meta() });
   } catch (erro) {
     return next(erro);
   }
