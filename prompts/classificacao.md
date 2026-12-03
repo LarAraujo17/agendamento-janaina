@@ -1,2 +1,2 @@
-Qual serviço o cliente quer?
+Qual servico o cliente quer?
 
